@@ -1,22 +1,65 @@
 import { DarkTheme, DefaultTheme, ThemeProvider } from '@react-navigation/native';
-import { Stack } from 'expo-router';
+import { Stack, useRouter, useSegments, useRootNavigationState } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
+import { useEffect } from 'react';
 import 'react-native-reanimated';
 
 import { useColorScheme } from '@/hooks/use-color-scheme';
+import { useAuthStore } from '../store/useAuthStore';
 
 export const unstable_settings = {
-  anchor: '(tabs)',
+  // Ensure that reload on sub-routes returns to the tabs screen properly
+  initialRouteName: '(tabs)',
 };
 
 export default function RootLayout() {
   const colorScheme = useColorScheme();
+  const token = useAuthStore((state) => state.token);
+  const segments = useSegments();
+  const router = useRouter();
+  const rootNavigationState = useRootNavigationState();
+
+  useEffect(() => {
+    // If navigation state is not initialized, wait.
+    if (!rootNavigationState?.key) return;
+    if (!segments || !segments[0]) return;
+
+    const timer = setTimeout(() => {
+      const inAuthGroup = segments[0] === '(auth)';
+
+      if (!token && !inAuthGroup) {
+        // Redirect to login page if not authenticated
+        router.replace('/(auth)/login');
+      } else if (token && inAuthGroup) {
+        // Redirect to home if authenticated and trying to access login/register
+        router.replace('/(tabs)');
+      }
+    }, 1);
+
+    return () => clearTimeout(timer);
+  }, [token, segments, rootNavigationState?.key]);
 
   return (
-    <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
-      <Stack>
+    <ThemeProvider value={DefaultTheme}>
+      <Stack screenOptions={{ headerShown: false }}>
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-        <Stack.Screen name="modal" options={{ presentation: 'modal', title: 'Modal' }} />
+        <Stack.Screen name="(auth)" options={{ headerShown: false }} />
+        <Stack.Screen name="(restaurant)" options={{ headerShown: false }} />
+        <Stack.Screen name="(cart)" options={{ headerShown: false }} />
+        <Stack.Screen name="(delivery)" options={{ headerShown: false }} />
+        <Stack.Screen name="search" options={{ headerShown: false, animation: 'fade' }} />
+        <Stack.Screen 
+          name="modal" 
+          options={{ 
+            presentation: 'modal', 
+            headerShown: true, 
+            title: 'Chọn địa chỉ giao hàng',
+            headerStyle: {
+              backgroundColor: '#FFFFFF',
+            },
+            headerTintColor: '#1E293B',
+          }} 
+        />
       </Stack>
       <StatusBar style="auto" />
     </ThemeProvider>
