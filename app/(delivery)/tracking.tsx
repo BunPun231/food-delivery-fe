@@ -4,6 +4,8 @@ import { useRouter, useLocalSearchParams } from 'expo-router';
 import { Colors } from '../../constants/theme';
 import { useColorScheme } from '../../hooks/use-color-scheme';
 import { IconSymbol } from '../../components/ui/icon-symbol';
+import { orderService } from '../../services/orderService';
+import { useAuthStore } from '../../store/useAuthStore';
 
 type StatusType = 'PREPARING' | 'AT_RESTAURANT' | 'DELIVERING' | 'DELIVERED';
 
@@ -28,26 +30,45 @@ export default function TrackingScreen() {
   const colors = Colors[colorScheme];
 
   const orderId = params.id || 'ord-999';
+  const token = useAuthStore((state) => state.token);
 
-  // State to simulate real-time status progression
   const [currentStepIndex, setCurrentStepIndex] = useState(0);
+  const [driverName, setDriverName] = useState<string | null>(null);
 
   useEffect(() => {
-    // Automatically transition delivery status steps every 12 seconds to simulate live updates
-    const interval = setInterval(() => {
-      setCurrentStepIndex((prevIndex) => {
-        if (prevIndex < STATUS_STEPS.length - 1) {
-          return prevIndex + 1;
+    const fetchStatus = async () => {
+      if (orderId === 'ord-999') return;
+      
+      const data = await orderService.getOrderStatus(orderId as string, token ?? undefined);
+      if (data && data.status) {
+        const status = data.status;
+
+        if (['CREATED', 'PAYMENT_PENDING', 'PAID', 'RESTAURANT_ACCEPTED'].includes(status)) {
+          setCurrentStepIndex(0);
+        } else if (['READY_FOR_PICKUP', 'DRIVER_ASSIGNED'].includes(status)) {
+          setCurrentStepIndex(1);
+          if (status === 'DRIVER_ASSIGNED') {
+            setDriverName('Tài xế đang tới');
+          }
+        } else if (['PICKED_UP'].includes(status)) {
+          setCurrentStepIndex(2);
+        } else if (['DELIVERED'].includes(status)) {
+          setCurrentStepIndex(3);
+          // Stop polling when delivered
+          clearInterval(interval);
         }
-        clearInterval(interval);
-        return prevIndex;
-      });
-    }, 12000);
+      }
+    };
+
+    fetchStatus();
+    
+    // Poll every 3 seconds
+    const interval = setInterval(() => {
+      fetchStatus();
+    }, 3000);
 
     return () => clearInterval(interval);
-  }, []);
-
-  const currentStep = STATUS_STEPS[currentStepIndex];
+  }, [orderId]);
 
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]}>
@@ -57,7 +78,9 @@ export default function TrackingScreen() {
           <IconSymbol name="chevron.left" size={26} color={colors.text} style={{ marginRight: 4 }} />
           <Text style={[styles.closeButtonText, { color: colors.text }]}>Trở về Trang chủ</Text>
         </Pressable>
-        <Text style={[styles.orderIdLabel, { color: colors.textSecondary }]}>Mã đơn: {orderId}</Text>
+        <Text style={[styles.orderIdLabel, { color: colors.textSecondary }]} numberOfLines={1}>
+          Mã đơn: {orderId.slice(0,8)}...
+        </Text>
       </View>
 
       {/* TOP: PREMIUM MAP SIMULATOR VISUAL */}
@@ -99,7 +122,7 @@ export default function TrackingScreen() {
             <Text style={styles.avatarText}>TX</Text>
           </View>
           <View style={styles.driverInfo}>
-            <Text style={[styles.driverName, { color: colors.text }]}>Nguyễn Văn Hùng</Text>
+            <Text style={[styles.driverName, { color: colors.text }]}>{driverName || 'Đang tìm tài xế...'}</Text>
             <View style={styles.driverRatingRow}>
               <IconSymbol name="star.fill" size={13} color={colors.secondary} />
               <Text style={[styles.ratingText, { color: colors.text, fontWeight: 'bold' }]}>4.9</Text>
@@ -111,13 +134,13 @@ export default function TrackingScreen() {
           <View style={styles.contactActions}>
             <Pressable
               style={[styles.contactButton, { backgroundColor: '#F1F5F9' }]}
-              onPress={() => alert('Gọi điện cho tài xế: 0909xxxxxx')}
+              onPress={() => alert('Gọi điện cho tài xế')}
             >
               <IconSymbol name="phone.fill" size={20} color={colors.primary} />
             </Pressable>
             <Pressable
               style={[styles.contactButton, { backgroundColor: '#F1F5F9', marginLeft: 8 }]}
-              onPress={() => alert('Mở khung chat nhắn tin với tài xế')}
+              onPress={() => alert('Nhắn tin với tài xế')}
             >
               <IconSymbol name="message.fill" size={20} color={colors.primary} />
             </Pressable>
@@ -191,7 +214,7 @@ export default function TrackingScreen() {
         {currentStepIndex === 0 && (
           <View style={styles.loaderRow}>
             <ActivityIndicator size="small" color={colors.primary} style={{ marginRight: 8 }} />
-            <Text style={[styles.loaderText, { color: colors.textSecondary }]}>Đang đồng bộ GPS tài xế...</Text>
+            <Text style={[styles.loaderText, { color: colors.textSecondary }]}>Đang chờ cập nhật trạng thái...</Text>
           </View>
         )}
       </View>
@@ -221,6 +244,7 @@ const styles = StyleSheet.create({
   },
   orderIdLabel: {
     fontSize: 13,
+    maxWidth: 120,
   },
   mapContainer: {
     flex: 1,

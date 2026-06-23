@@ -1,10 +1,11 @@
 import React, { useState } from 'react';
-import { StyleSheet, Text, View, TextInput, Pressable, SafeAreaView, KeyboardAvoidingView, Platform, ScrollView } from 'react-native';
+import { StyleSheet, Text, View, TextInput, Pressable, SafeAreaView, KeyboardAvoidingView, Platform, ScrollView, ActivityIndicator } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useAuthStore } from '../../store/useAuthStore';
 import { Colors } from '../../constants/theme';
 import { useColorScheme } from '../../hooks/use-color-scheme';
 import { IconSymbol } from '../../components/ui/icon-symbol';
+import { API_BASE_URL } from '../../services/apiClient';
 
 export default function LoginScreen() {
   const router = useRouter();
@@ -12,26 +13,80 @@ export default function LoginScreen() {
   const colors = Colors[colorScheme];
   const login = useAuthStore((state) => state.login);
 
-  const [phone, setPhone] = useState('');
+  const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [isLoading, setIsLoading] = useState(false);
+  const [errorMsg, setErrorMsg] = useState('');
 
-  const handleLogin = () => {
-    if (phone.trim() === '' || password.trim() === '') {
-      alert('Vui lòng nhập đầy đủ thông tin!');
+  const handleLogin = async () => {
+    if (email.trim() === '' || password.trim() === '') {
+      setErrorMsg('Vui lòng nhập đầy đủ email và mật khẩu!');
       return;
     }
-    // Simulate API Login
-    login(
-      {
-        id: 'user-123',
-        fullName: 'Bun Pun',
-        email: 'bunpun@example.com',
-        phone: phone,
-        role: 'CUSTOMER',
-      },
-      'mock-jwt-token'
-    );
-    router.replace('/(tabs)');
+    setIsLoading(true);
+    setErrorMsg('');
+    try {
+      console.log('[Login] Attempting to login with:', email.trim());
+      const url = `${API_BASE_URL}/api/v1/auth/login`;
+      console.log('[Login] API URL:', url);
+      
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: email.trim(), password }),
+      });
+      
+      console.log('[Login] Response status:', res.status);
+      const text = await res.text();
+      console.log('[Login] Response body:', text);
+      
+      let json;
+      try {
+        json = JSON.parse(text);
+      } catch (e) {
+        console.error('[Login] JSON parse error', e);
+        throw new Error('Invalid JSON from server');
+      }
+
+      if (!res.ok || !json.success) {
+        console.warn('[Login] Login failed by server:', json);
+        const msg = json?.error?.message ?? 'Email hoặc mật khẩu không đúng.';
+        setErrorMsg(msg);
+        alert('Lỗi đăng nhập: ' + msg);
+        return;
+      }
+      
+      console.log('[Login] Login success, parsing token...');
+      const { access_token, user_id } = json.data;
+      
+      // Decode JWT to get role safely
+      const parts = access_token.split('.');
+      let payload: any = {};
+      try {
+        payload = JSON.parse(atob(parts[1].replace(/-/g, '+').replace(/_/g, '/')));
+      } catch (e) {
+        console.error('[Login] Token decode error', e);
+      }
+      
+      login(
+        {
+          id: user_id ?? payload.sub ?? 'unknown',
+          fullName: payload.name ?? email.split('@')[0],
+          email: payload.email ?? email,
+          phone: '',
+          role: payload.role ?? 'CUSTOMER',
+        } as any,
+        access_token
+      );
+      console.log('[Login] User stored in Zustand, redirecting...');
+      router.replace('/(tabs)');
+    } catch (err: any) {
+      console.error('[Login] Exception caught:', err);
+      setErrorMsg('Không thể kết nối đến máy chủ. ' + err?.message);
+      alert('Lỗi mạng hoặc server: ' + err?.message);
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   return (
@@ -71,16 +126,17 @@ export default function LoginScreen() {
           </View>
 
           <View style={styles.formContainer}>
-            <Text style={[styles.inputLabel, { color: colors.text }]}>Số điện thoại / Email</Text>
+            <Text style={[styles.inputLabel, { color: colors.text }]}>Email</Text>
             <View style={[styles.inputWrapper, { backgroundColor: colors.card, borderColor: colors.border }]}>
               <IconSymbol name="person.crop.circle.fill" size={20} color={colors.icon} style={styles.inputIcon} />
               <TextInput
                 style={[styles.input, { color: colors.text }]}
-                placeholder="Nhập số điện thoại hoặc email"
+                placeholder="Nhập email của bạn"
                 placeholderTextColor={colors.icon}
-                value={phone}
-                onChangeText={setPhone}
-                keyboardType="phone-pad"
+                value={email}
+                onChangeText={setEmail}
+                keyboardType="email-address"
+                autoCapitalize="none"
               />
             </View>
 
@@ -101,8 +157,18 @@ export default function LoginScreen() {
               <Text style={[styles.forgotText, { color: colors.primary }]}>Quên mật khẩu?</Text>
             </Pressable>
 
-            <Pressable style={[styles.button, { backgroundColor: colors.primary }]} onPress={handleLogin}>
-              <Text style={styles.buttonText}>Đăng Nhập</Text>
+            {errorMsg !== '' && (
+              <Text style={{ color: '#EF4444', fontSize: 13, marginBottom: 12, textAlign: 'center' }}>
+                {errorMsg}
+              </Text>
+            )}
+
+            <Pressable style={[styles.button, { backgroundColor: isLoading ? colors.border : colors.primary }]} onPress={handleLogin} disabled={isLoading}>
+              {isLoading ? (
+                <ActivityIndicator color="#fff" />
+              ) : (
+                <Text style={styles.buttonText}>Đăng Nhập</Text>
+              )}
             </Pressable>
           </View>
 

@@ -1,11 +1,13 @@
-import React, { useState } from 'react';
-import { StyleSheet, Text, View, ScrollView, Pressable, SafeAreaView, Modal, FlatList, Image } from 'react-native';
+import React, { useState, useEffect } from 'react';
+import { StyleSheet, Text, View, ScrollView, Pressable, SafeAreaView, Modal, ActivityIndicator, Image } from 'react-native';
 import { useRouter, useLocalSearchParams } from 'expo-router';
-import { useCartStore, CartOption } from '../../store/useCartStore';
+import { useCartStore } from '../../store/useCartStore';
+import { useAuthStore } from '../../store/useAuthStore';
 import { Colors } from '../../constants/theme';
 import { useColorScheme } from '../../hooks/use-color-scheme';
 import { IconSymbol } from '../../components/ui/icon-symbol';
 import { CustomAlert } from '../../components/ui/custom-alert';
+import { restaurantService, RestaurantSummary } from '../../services/restaurantService';
 
 interface MenuItem {
   id: string;
@@ -13,247 +15,7 @@ interface MenuItem {
   desc: string;
   price: number;
   imageUrl: string;
-  sizes: { name: string; price: number }[];
-  toppings: { name: string; price: number }[];
 }
-
-interface RestaurantDetails {
-  id: string;
-  name: string;
-  cuisine: string;
-  rating: number;
-  reviews: string;
-  time: string;
-  distance: string;
-  deliveryFee: number;
-  image: string;
-  categories: { name: string; items: MenuItem[] }[];
-}
-
-const MOCK_RESTAURANTS_DATA: Record<string, RestaurantDetails> = {
-  '1': {
-    id: '1',
-    name: 'Cơm Tấm Bụi Sài Gòn',
-    cuisine: 'Món Việt, Cơm tấm',
-    rating: 4.8,
-    reviews: '500+ đánh giá',
-    time: '20 phút',
-    distance: '1.2 km',
-    deliveryFee: 15000,
-    image: 'https://images.unsplash.com/photo-1546069901-ba9599a7e63c?auto=format&fit=crop&w=600&q=80',
-    categories: [
-      {
-        name: 'Món Nổi Bật',
-        items: [
-          {
-            id: 'ct-1',
-            name: 'Cơm tấm sườn bì chả đặc biệt',
-            desc: 'Cơm gạo tấm dẻo thơm ăn kèm sườn nướng mỡ hành đậm đà, bì thơm và chả trứng chuẩn vị.',
-            price: 55000,
-            imageUrl: 'https://images.unsplash.com/photo-1546069901-ba9599a7e63c?auto=format&fit=crop&w=600&q=80',
-            sizes: [
-              { name: 'Thường', price: 0 },
-              { name: 'Nhiều Cơm', price: 5000 },
-            ],
-            toppings: [
-              { name: 'Thêm Sườn nướng', price: 25000 },
-              { name: 'Thêm Trứng ốp la', price: 8000 },
-              { name: 'Thêm Chả trứng', price: 10000 },
-            ],
-          },
-          {
-            id: 'ct-2',
-            name: 'Cơm tấm sườn ốp la',
-            desc: 'Cơm tấm kèm sườn cốt lết nướng mật ong và trứng ốp la lòng đào.',
-            price: 48000,
-            imageUrl: 'https://images.unsplash.com/photo-1525351484163-7529414344d8?auto=format&fit=crop&w=600&q=80',
-            sizes: [
-              { name: 'Thường', price: 0 },
-              { name: 'Nhiều Cơm', price: 5000 },
-            ],
-            toppings: [
-              { name: 'Thêm Bì chả', price: 12000 },
-              { name: 'Thêm Trứng ốp la', price: 8000 },
-            ],
-          },
-        ],
-      },
-      {
-        name: 'Món Canh Ăn Kèm',
-        items: [
-          {
-            id: 'ct-3',
-            name: 'Canh khổ qua nhồi thịt',
-            desc: 'Khổ qua đắng thanh mát nhồi thịt heo băm nhuyễn hầm sườn non.',
-            price: 15000,
-            imageUrl: 'https://images.unsplash.com/photo-1547592180-85f173990554?auto=format&fit=crop&w=600&q=80',
-            sizes: [],
-            toppings: [],
-          },
-        ],
-      },
-    ],
-  },
-  '2': {
-    id: '2',
-    name: 'Phúc Long Coffee & Tea',
-    cuisine: 'Đồ uống, Trà sữa',
-    rating: 4.7,
-    reviews: '1000+ đánh giá',
-    time: '15 phút',
-    distance: '0.8 km',
-    deliveryFee: 10000,
-    image: 'https://images.unsplash.com/photo-1541658016709-82535e94bc69?auto=format&fit=crop&w=600&q=80',
-    categories: [
-      {
-        name: 'Món Nổi Bật',
-        items: [
-          {
-            id: 'pl-1',
-            name: 'Trà sữa Phúc Long',
-            desc: 'Trà đen Phúc Long đậm vị đặc trưng kết hợp với sữa béo ngậy truyền thống.',
-            price: 45000,
-            imageUrl: 'https://images.unsplash.com/photo-1541658016709-82535e94bc69?auto=format&fit=crop&w=600&q=80',
-            sizes: [
-              { name: 'Vừa (M)', price: 0 },
-              { name: 'Lớn (L)', price: 10000 },
-            ],
-            toppings: [
-              { name: 'Trân châu hoàng kim', price: 8000 },
-              { name: 'Thạch sương sáo', price: 6000 },
-              { name: 'Kem sữa béo (Cheese)', price: 12000 },
-            ],
-          },
-          {
-            id: 'pl-2',
-            name: 'Trà lài đác thơm',
-            desc: 'Trà lài thanh mát hòa quyện cùng hạt đác giòn sần sật và thơm ngọt lịm.',
-            price: 50000,
-            imageUrl: 'https://images.unsplash.com/photo-1497515114629-f71d768fd07c?auto=format&fit=crop&w=600&q=80',
-            sizes: [
-              { name: 'Vừa (M)', price: 0 },
-              { name: 'Lớn (L)', price: 10000 },
-            ],
-            toppings: [
-              { name: 'Hạt đác thêm', price: 10000 },
-              { name: 'Trân châu tuyết', price: 8000 },
-            ],
-          },
-        ],
-      },
-      {
-        name: 'Cà Phê Truyền Thống',
-        items: [
-          {
-            id: 'pl-3',
-            name: 'Cà phê sữa đá Phúc Long',
-            desc: 'Cà phê đậm đặc pha phin truyền thống thơm nồng kết hợp sữa đặc ngọt béo.',
-            price: 35000,
-            imageUrl: 'https://images.unsplash.com/photo-1517701604599-bb29b565090c?auto=format&fit=crop&w=600&q=80',
-            sizes: [
-              { name: 'Vừa (M)', price: 0 },
-              { name: 'Lớn (L)', price: 8000 },
-            ],
-            toppings: [],
-          },
-        ],
-      },
-    ],
-  },
-  '3': {
-    id: '3',
-    name: 'Gà Rán Popeyes - Nguyễn Thị Thập',
-    cuisine: 'Gà rán, Món Mỹ',
-    rating: 4.5,
-    reviews: '350+ đánh giá',
-    time: '25 phút',
-    distance: '2.5 km',
-    deliveryFee: 18000,
-    image: 'https://images.unsplash.com/photo-1569058242253-92a9c755a0ec?auto=format&fit=crop&w=600&q=80',
-    categories: [
-      {
-        name: 'Gà Giòn Cay',
-        items: [
-          {
-            id: 'pop-1',
-            name: 'Combo 2 Miếng Gà Rán Giòn',
-            desc: '2 miếng gà giòn cay nóng hổi tẩm ướp đậm đà, da siêu giòn tan.',
-            price: 68000,
-            imageUrl: 'https://images.unsplash.com/photo-1569058242253-92a9c755a0ec?auto=format&fit=crop&w=600&q=80',
-            sizes: [
-              { name: 'Thường', price: 0 },
-              { name: 'Combo thêm Pepsi', price: 15000 },
-            ],
-            toppings: [
-              { name: 'Thêm Sốt phô mai', price: 10000 },
-            ],
-          },
-        ],
-      },
-      {
-        name: 'Ăn Kèm & Nước',
-        items: [
-          {
-            id: 'pop-2',
-            name: 'Khoai tây chiên cỡ lớn',
-            desc: 'Khoai tây cắt múi dày chiên vàng ươm rắc gia vị Cajun đặc sản.',
-            price: 28000,
-            imageUrl: 'https://images.unsplash.com/photo-1573080496219-bb080dd4f877?auto=format&fit=crop&w=600&q=80',
-            sizes: [],
-            toppings: [],
-          },
-        ],
-      },
-    ],
-  },
-  '4': {
-    id: '4',
-    name: 'Pizza Company - Quận 7',
-    cuisine: 'Pizza, Món Ý',
-    rating: 4.6,
-    reviews: '800+ đánh giá',
-    time: '30 phút',
-    distance: '3.0 km',
-    deliveryFee: 22000,
-    image: 'https://images.unsplash.com/photo-1513104890138-7c749659a591?auto=format&fit=crop&w=600&q=80',
-    categories: [
-      {
-        name: 'Pizza Hải Sản',
-        items: [
-          {
-            id: 'piz-1',
-            name: 'Pizza Hải Sản Pesto Xanh',
-            desc: 'Hải sản gồm tôm mực tươi ngon kết hợp lớp sốt húng tây xanh mát ngậy.',
-            price: 189000,
-            imageUrl: 'https://images.unsplash.com/photo-1513104890138-7c749659a591?auto=format&fit=crop&w=600&q=80',
-            sizes: [
-              { name: 'Cỡ vừa (9 inch)', price: 0 },
-              { name: 'Cỡ lớn (12 inch)', price: 90000 },
-            ],
-            toppings: [
-              { name: 'Thêm Phô mai Mozzarella', price: 29000 },
-              { name: 'Đế viền Phô mai', price: 49000 },
-            ],
-          },
-        ],
-      },
-      {
-        name: 'Khai Vị',
-        items: [
-          {
-            id: 'piz-2',
-            name: 'Bánh mì bơ tỏi giòn rụm',
-            desc: 'Bánh mì nướng bơ tỏi thơm nức nở truyền thống nước Ý.',
-            price: 49000,
-            imageUrl: 'https://images.unsplash.com/photo-1573140247632-f8fd74997d5c?auto=format&fit=crop&w=600&q=80',
-            sizes: [],
-            toppings: [],
-          },
-        ],
-      },
-    ],
-  },
-};
 
 export default function RestaurantDetailsScreen() {
   const router = useRouter();
@@ -268,15 +30,15 @@ export default function RestaurantDetailsScreen() {
   const cartTotal = useCartStore((state) => state.getTotalPrice());
   const cartCount = useCartStore((state) => state.getItemCount());
   const clearCart = useCartStore((state) => state.clearCart);
+  const token = useAuthStore((state) => state.token);
 
-  // Get data of current restaurant, default to Phúc Long (ID: '2') if not found
-  const restaurant = MOCK_RESTAURANTS_DATA[id as string] || MOCK_RESTAURANTS_DATA['2'];
+  const [restaurant, setRestaurant] = useState<RestaurantSummary | null>(null);
+  const [categories, setCategories] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
 
   // Bottom Sheet Customization States
   const [selectedCategoryIndex, setSelectedCategoryIndex] = useState(0);
   const [customizingItem, setCustomizingItem] = useState<MenuItem | null>(null);
-  const [selectedSize, setSelectedSize] = useState<{ name: string; price: number } | null>(null);
-  const [selectedToppings, setSelectedToppings] = useState<{ name: string; price: number }[]>([]);
   const [quantity, setQuantity] = useState(1);
   const [isFavorited, setIsFavorited] = useState(false);
 
@@ -295,44 +57,43 @@ export default function RestaurantDetailsScreen() {
     onConfirm: () => {},
   });
 
+  useEffect(() => {
+    const fetchData = async () => {
+      setLoading(true);
+      const restData = await restaurantService.getRestaurantById(id as string, token ?? undefined);
+      if (restData) {
+        setRestaurant(restData);
+        // fetch menu
+        const menuData = await restaurantService.getMenu(id as string, token ?? undefined);
+        if (menuData && menuData.categories) {
+          // map backend menu to frontend interface
+          const mappedCategories = menuData.categories.map((c: any) => ({
+            name: c.name,
+            items: c.items.map((i: any) => ({
+              id: i.id,
+              name: i.name,
+              desc: i.description || '',
+              price: i.price,
+              imageUrl: i.image_url || 'https://images.unsplash.com/photo-1546069901-ba9599a7e63c?auto=format&fit=crop&w=600&q=80',
+            }))
+          }));
+          setCategories(mappedCategories);
+        }
+      }
+      setLoading(false);
+    };
+    fetchData();
+  }, [id]);
+
   // Handle click on item
   const handleItemPress = (item: MenuItem) => {
     setCustomizingItem(item);
-    setSelectedSize(item.sizes[0] || null);
-    setSelectedToppings([]);
     setQuantity(1);
-  };
-
-  // Toggle Topping selection
-  const handleToggleTopping = (topping: { name: string; price: number }) => {
-    const isSelected = selectedToppings.some((t) => t.name === topping.name);
-    if (isSelected) {
-      setSelectedToppings(selectedToppings.filter((t) => t.name !== topping.name));
-    } else {
-      setSelectedToppings([...selectedToppings, topping]);
-    }
   };
 
   // Submit adding to Cart
   const handleAddToCart = () => {
-    if (!customizingItem) return;
-
-    const options: CartOption[] = [];
-    if (selectedSize && selectedSize.price > 0) {
-      options.push({
-        categoryName: 'Size',
-        optionName: selectedSize.name,
-        price: selectedSize.price,
-      });
-    }
-
-    selectedToppings.forEach((top) => {
-      options.push({
-        categoryName: 'Topping',
-        optionName: top.name,
-        price: top.price,
-      });
-    });
+    if (!customizingItem || !restaurant) return;
 
     const result = addItem(restaurant.id, restaurant.name, {
       itemId: customizingItem.id,
@@ -340,7 +101,7 @@ export default function RestaurantDetailsScreen() {
       price: customizingItem.price,
       imageUrl: customizingItem.imageUrl,
       quantity,
-      options,
+      options: [], // Options not supported by backend currently
     });
 
     if (result.restaurantMismatch) {
@@ -357,14 +118,14 @@ export default function RestaurantDetailsScreen() {
             price: customizingItem.price,
             imageUrl: customizingItem.imageUrl,
             quantity,
-            options,
+            options: [],
           });
           setAlertVisible(false);
           setCustomizingItem(null);
         },
         onCancel: () => {
           setAlertVisible(false);
-          setCustomizingItem(null); // Close customizing sheet as well to prevent freeze
+          setCustomizingItem(null);
         },
       });
       setAlertVisible(true);
@@ -375,11 +136,27 @@ export default function RestaurantDetailsScreen() {
 
   const getCustomizingTotalPrice = () => {
     if (!customizingItem) return 0;
-    const base = customizingItem.price;
-    const sizeCost = selectedSize ? selectedSize.price : 0;
-    const toppingCost = selectedToppings.reduce((sum, t) => sum + t.price, 0);
-    return (base + sizeCost + toppingCost) * quantity;
+    return customizingItem.price * quantity;
   };
+
+  if (loading) {
+    return (
+      <View style={[styles.container, { justifyContent: 'center', alignItems: 'center', backgroundColor: colors.background }]}>
+        <ActivityIndicator size="large" color={colors.primary} />
+      </View>
+    );
+  }
+
+  if (!restaurant || categories.length === 0) {
+    return (
+      <View style={[styles.container, { justifyContent: 'center', alignItems: 'center', backgroundColor: colors.background }]}>
+        <Text style={{ color: colors.text }}>Không tìm thấy nhà hàng hoặc chưa có thực đơn.</Text>
+        <Pressable onPress={() => router.back()} style={{ marginTop: 20, padding: 10, backgroundColor: colors.primary, borderRadius: 8 }}>
+          <Text style={{ color: '#fff' }}>Quay lại</Text>
+        </Pressable>
+      </View>
+    );
+  }
 
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]}>
@@ -406,10 +183,10 @@ export default function RestaurantDetailsScreen() {
         {/* RESTAURANT BRAND SECTION */}
         <View style={[styles.brandCard, { backgroundColor: colors.card }]}>
           <View style={styles.brandEmojiContainer}>
-            <Image source={{ uri: restaurant.image }} style={styles.brandImage} resizeMode="cover" />
+            <Image source={{ uri: restaurant.image_url || 'https://images.unsplash.com/photo-1546069901-ba9599a7e63c?auto=format&fit=crop&w=600&q=80' }} style={styles.brandImage} resizeMode="cover" />
           </View>
           <Text style={[styles.restaurantName, { color: colors.text }]}>{restaurant.name}</Text>
-          <Text style={[styles.cuisineText, { color: colors.textSecondary }]}>{restaurant.cuisine}</Text>
+          <Text style={[styles.cuisineText, { color: colors.textSecondary }]}>{restaurant.cuisine_types.join(', ')}</Text>
 
           <View style={[styles.divider, { backgroundColor: colors.border }]} />
 
@@ -418,36 +195,28 @@ export default function RestaurantDetailsScreen() {
               <View style={styles.metricValueRow}>
                 <IconSymbol name="star.fill" size={14} color={colors.secondary} />
                 <Text style={[styles.metricValue, { color: colors.text, marginLeft: 4 }]}>
-                  {restaurant.rating}
+                  {restaurant.avg_rating || 5.0}
                 </Text>
               </View>
               <Text style={[styles.metricLabel, { color: colors.textSecondary }]}>
-                {restaurant.reviews}
+                100+ đánh giá
               </Text>
             </View>
 
             <View style={[styles.metricDivider, { backgroundColor: colors.border }]} />
 
             <View style={styles.metricItem}>
-              <Text style={[styles.metricValue, { color: colors.text }]}>{restaurant.distance}</Text>
+               <Text style={[styles.metricValue, { color: colors.text }]}>{restaurant.distance_km} km</Text>
               <Text style={[styles.metricLabel, { color: colors.textSecondary }]}>Khoảng cách</Text>
             </View>
 
             <View style={[styles.metricDivider, { backgroundColor: colors.border }]} />
 
             <View style={styles.metricItem}>
-              <Text style={[styles.metricValue, { color: colors.text }]}>{restaurant.time}</Text>
+              <Text style={[styles.metricValue, { color: colors.text }]}>{restaurant.delivery_time_mins} phút</Text>
               <Text style={[styles.metricLabel, { color: colors.textSecondary }]}>Giao hàng</Text>
             </View>
           </View>
-        </View>
-
-        {/* PROMO TICKER */}
-        <View style={[styles.promoTicker, { backgroundColor: 'rgba(255, 75, 90, 0.08)' }]}>
-          <IconSymbol name="checkmark.circle.fill" size={16} color={colors.primary} style={{ marginRight: 8 }} />
-          <Text style={[styles.promoTickerText, { color: colors.primary }]}>
-            Freeship đơn từ 100K. Nhập mã CORALFREE nhận ngay ưu đãi.
-          </Text>
         </View>
 
         {/* MENU CATEGORY TABS */}
@@ -457,7 +226,7 @@ export default function RestaurantDetailsScreen() {
           style={[styles.categoryTabs, { borderBottomColor: colors.border, backgroundColor: colors.card }]}
           contentContainerStyle={styles.categoryTabsContent}
         >
-          {restaurant.categories.map((cat, index) => {
+          {categories.map((cat, index) => {
             const isSelected = selectedCategoryIndex === index;
             return (
               <Pressable
@@ -481,7 +250,7 @@ export default function RestaurantDetailsScreen() {
 
         {/* MENU ITEMS LIST */}
         <View style={styles.menuItemsContainer}>
-          {restaurant.categories[selectedCategoryIndex].items.map((item) => (
+          {categories[selectedCategoryIndex].items.map((item: MenuItem) => (
             <Pressable
               key={item.id}
               style={[styles.menuItemCard, { backgroundColor: colors.card, borderBottomColor: colors.border }]}
@@ -523,7 +292,7 @@ export default function RestaurantDetailsScreen() {
           </View>
           <Pressable
             style={[styles.checkoutButton, { backgroundColor: colors.primary }]}
-            onPress={() => router.push('/(cart)' as any)}
+            onPress={() => router.push('/(cart)/cart' as any)}
           >
             <Text style={styles.checkoutButtonText}>Giao hàng</Text>
           </Pressable>
@@ -557,78 +326,10 @@ export default function RestaurantDetailsScreen() {
                   </View>
                 </View>
 
-                {/* SIZES SECTION */}
-                {customizingItem.sizes.length > 0 && (
-                  <View style={styles.optionSection}>
-                    <Text style={[styles.sectionHeading, { color: colors.text }]}>Kích cỡ (Size)</Text>
-                    {customizingItem.sizes.map((size) => {
-                      const isSelected = selectedSize?.name === size.name;
-                      return (
-                        <Pressable
-                          key={size.name}
-                          style={[styles.optionRow, { borderBottomColor: colors.border }]}
-                          onPress={() => setSelectedSize(size)}
-                        >
-                          <View style={styles.optionLeft}>
-                            <View
-                              style={[
-                                styles.radioCircle,
-                                { borderColor: isSelected ? colors.primary : colors.border },
-                              ]}
-                            >
-                              {isSelected && (
-                                <View style={[styles.radioChecked, { backgroundColor: colors.primary }]} />
-                              )}
-                            </View>
-                            <Text style={[styles.optionNameText, { color: colors.text }]}>{size.name}</Text>
-                          </View>
-                          {size.price > 0 && (
-                            <Text style={[styles.optionPriceText, { color: colors.textSecondary }]}>
-                              +{size.price.toLocaleString()}đ
-                            </Text>
-                          )}
-                        </Pressable>
-                      );
-                    })}
-                  </View>
-                )}
-
-                {/* TOPPINGS SECTION */}
-                {customizingItem.toppings.length > 0 && (
-                  <View style={styles.optionSection}>
-                    <Text style={[styles.sectionHeading, { color: colors.text }]}>Topping chọn thêm</Text>
-                    {customizingItem.toppings.map((top) => {
-                      const isSelected = selectedToppings.some((t) => t.name === top.name);
-                      return (
-                        <Pressable
-                          key={top.name}
-                          style={[styles.optionRow, { borderBottomColor: colors.border }]}
-                          onPress={() => handleToggleTopping(top)}
-                        >
-                          <View style={styles.optionLeft}>
-                            <View
-                              style={[
-                                styles.checkboxBox,
-                                {
-                                  borderColor: isSelected ? colors.primary : colors.border,
-                                  backgroundColor: isSelected ? colors.primary : 'transparent',
-                                },
-                              ]}
-                            >
-                              {isSelected && (
-                                <IconSymbol name="checkmark.circle.fill" size={14} color="#FFFFFF" />
-                              )}
-                            </View>
-                            <Text style={[styles.optionNameText, { color: colors.text }]}>{top.name}</Text>
-                          </View>
-                          <Text style={[styles.optionPriceText, { color: colors.textSecondary }]}>
-                            +{top.price.toLocaleString()}đ
-                          </Text>
-                        </Pressable>
-                      );
-                    })}
-                  </View>
-                )}
+                <View style={styles.optionSection}>
+                  <Text style={[styles.sectionHeading, { color: colors.text, marginTop: 10 }]}>Ghi chú thêm</Text>
+                  <Text style={[styles.itemDesc, { color: colors.textSecondary, marginBottom: 20 }]}>Bạn có thể điền ghi chú ở phần Thanh toán. Hiện tại backend không hỗ trợ chọn Size/Topping.</Text>
+                </View>
               </ScrollView>
 
               {/* SHEET FOOTER */}
@@ -726,9 +427,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     marginBottom: 16,
   },
-  brandEmoji: {
-    fontSize: 42,
-  },
   brandImage: {
     width: 70,
     height: 70,
@@ -775,19 +473,6 @@ const styles = StyleSheet.create({
     height: '70%',
     alignSelf: 'center',
   },
-  promoTicker: {
-    flexDirection: 'row',
-    marginHorizontal: 16,
-    marginTop: 12,
-    padding: 12,
-    borderRadius: 8,
-    alignItems: 'center',
-  },
-  promoTickerText: {
-    fontSize: 12,
-    fontWeight: '500',
-    flex: 1,
-  },
   categoryTabs: {
     marginTop: 20,
     borderBottomWidth: 1,
@@ -798,9 +483,8 @@ const styles = StyleSheet.create({
   categoryTab: {
     paddingVertical: 12,
     paddingHorizontal: 16,
-    borderBottomWidth: 3,
+    borderBottomWidth: 2,
     borderBottomColor: 'transparent',
-    marginRight: 12,
   },
   categoryTabText: {
     fontSize: 14,
@@ -808,17 +492,17 @@ const styles = StyleSheet.create({
   },
   menuItemsContainer: {
     paddingHorizontal: 16,
-    marginTop: 12,
+    paddingTop: 8,
   },
   menuItemCard: {
     flexDirection: 'row',
     paddingVertical: 16,
     borderBottomWidth: 1,
-    alignItems: 'center',
   },
   itemMeta: {
     flex: 1,
     paddingRight: 16,
+    justifyContent: 'center',
   },
   itemName: {
     fontSize: 15,
@@ -832,57 +516,49 @@ const styles = StyleSheet.create({
   },
   itemPrice: {
     fontSize: 15,
-    fontWeight: 'bold',
+    fontWeight: '700',
   },
   itemImageWrapper: {
-    width: 88,
-    height: 88,
-    backgroundColor: '#F1F5F9',
-    borderRadius: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
     position: 'relative',
   },
-  itemEmoji: {
-    fontSize: 42,
-  },
   itemImage: {
-    width: 88,
-    height: 88,
+    width: 90,
+    height: 90,
     borderRadius: 12,
   },
   addButtonCircle: {
     position: 'absolute',
-    bottom: -6,
-    right: -6,
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    alignItems: 'center',
+    bottom: -8,
+    right: -8,
+    width: 30,
+    height: 30,
+    borderRadius: 15,
     justifyContent: 'center',
+    alignItems: 'center',
     borderWidth: 2,
     borderColor: '#FFFFFF',
     shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
+    shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.1,
-    shadowRadius: 2,
-    elevation: 2,
+    shadowRadius: 3,
+    elevation: 3,
   },
   cartBar: {
     position: 'absolute',
     bottom: 0,
     left: 0,
     right: 0,
-    height: 76,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: 16,
+    paddingTop: 12,
+    paddingBottom: 24,
     borderTopWidth: 1,
     shadowColor: '#000',
-    shadowOffset: { width: 0, height: -3 },
-    shadowOpacity: 0.08,
-    shadowRadius: 4,
+    shadowOffset: { width: 0, height: -4 },
+    shadowOpacity: 0.05,
+    shadowRadius: 6,
     elevation: 10,
   },
   cartBarInfo: {
@@ -890,80 +566,75 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   cartBarBadge: {
-    width: 24,
-    height: 24,
-    borderRadius: 12,
+    width: 32,
+    height: 32,
+    borderRadius: 16,
     alignItems: 'center',
     justifyContent: 'center',
   },
   cartBarBadgeText: {
     color: '#FFFFFF',
-    fontSize: 12,
+    fontSize: 14,
     fontWeight: 'bold',
   },
   cartBarLabel: {
-    fontSize: 14,
-    fontWeight: '600',
+    fontSize: 12,
+    opacity: 0.8,
   },
   cartBarPrice: {
-    fontSize: 15,
+    fontSize: 16,
     fontWeight: 'bold',
     marginTop: 2,
   },
   checkoutButton: {
-    paddingHorizontal: 28,
     paddingVertical: 12,
+    paddingHorizontal: 20,
     borderRadius: 24,
   },
   checkoutButtonText: {
     color: '#FFFFFF',
-    fontSize: 14,
+    fontSize: 15,
     fontWeight: 'bold',
   },
   modalBackdrop: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.5)',
+    backgroundColor: 'rgba(0,0,0,0.4)',
     justifyContent: 'flex-end',
   },
   modalSheet: {
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
-    maxHeight: '85%',
+    maxHeight: '90%',
   },
   modalSheetHeader: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'center',
-    padding: 20,
+    justifyContent: 'center',
+    paddingVertical: 16,
     borderBottomWidth: 1,
-    borderBottomColor: 'rgba(100, 116, 139, 0.1)',
+    borderBottomColor: 'rgba(0,0,0,0.05)',
   },
   modalSheetTitle: {
-    fontSize: 18,
+    fontSize: 16,
     fontWeight: 'bold',
   },
   closeSheetButton: {
-    padding: 4,
+    position: 'absolute',
+    right: 16,
+    padding: 8,
   },
   sheetScroll: {
     padding: 20,
+    paddingBottom: 40,
   },
   sheetDishHeader: {
     flexDirection: 'row',
+    alignItems: 'center',
     marginBottom: 24,
   },
-  sheetDishEmoji: {
-    fontSize: 60,
-    backgroundColor: '#F1F5F9',
-    width: 90,
-    height: 90,
-    borderRadius: 16,
-    textAlign: 'center',
-    lineHeight: 90,
-  },
   sheetDishImage: {
-    width: 90,
-    height: 90,
+    width: 80,
+    height: 80,
     borderRadius: 16,
   },
   sheetDishName: {
@@ -974,66 +645,26 @@ const styles = StyleSheet.create({
   sheetDishDesc: {
     fontSize: 12,
     lineHeight: 18,
-    marginBottom: 8,
+    marginBottom: 6,
   },
   sheetDishPrice: {
-    fontSize: 18,
+    fontSize: 16,
     fontWeight: 'bold',
   },
   optionSection: {
     marginBottom: 24,
   },
   sectionHeading: {
-    fontSize: 15,
+    fontSize: 16,
     fontWeight: 'bold',
     marginBottom: 12,
   },
-  optionRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingVertical: 14,
-    borderBottomWidth: 0.5,
-  },
-  optionLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  radioCircle: {
-    width: 20,
-    height: 20,
-    borderRadius: 10,
-    borderWidth: 2,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: 12,
-  },
-  radioChecked: {
-    width: 10,
-    height: 10,
-    borderRadius: 5,
-  },
-  checkboxBox: {
-    width: 20,
-    height: 20,
-    borderRadius: 4,
-    borderWidth: 2,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: 12,
-  },
-  optionNameText: {
-    fontSize: 14,
-    fontWeight: '500',
-  },
-  optionPriceText: {
-    fontSize: 14,
-  },
   sheetFooter: {
-    padding: 20,
     flexDirection: 'row',
-    alignItems: 'center',
+    padding: 16,
+    paddingBottom: 32,
     borderTopWidth: 1,
+    alignItems: 'center',
   },
   quantityContainer: {
     flexDirection: 'row',
