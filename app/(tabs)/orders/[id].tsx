@@ -45,7 +45,7 @@ export default function OrderDetailsScreen() {
       });
     });
     // Redirect to cart
-    router.push('/(cart)' as any);
+    router.push('/(cart)/cart' as any);
   };
 
   return (

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { StyleSheet, Text, View, ScrollView, Pressable, SafeAreaView } from 'react-native';
+import { StyleSheet, Text, View, ScrollView, Pressable, SafeAreaView, ActivityIndicator } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useAuthStore } from '../../store/useAuthStore';
 import { useCartStore } from '../../store/useCartStore';
@@ -7,6 +7,7 @@ import { Colors } from '../../constants/theme';
 import { useColorScheme } from '../../hooks/use-color-scheme';
 import { IconSymbol } from '../../components/ui/icon-symbol';
 import { CustomAlert } from '../../components/ui/custom-alert';
+import { orderService } from '../../services/orderService';
 
 export default function CheckoutScreen() {
   const router = useRouter();
@@ -15,9 +16,11 @@ export default function CheckoutScreen() {
 
   // Zustand states
   const selectedAddress = useAuthStore((state) => state.selectedAddress);
-  const { cartItems, getTotalPrice, clearCart } = useCartStore();
+  const token = useAuthStore((state) => state.token);
+  const { cartItems, restaurantId, getTotalPrice, clearCart } = useCartStore();
 
   const [paymentMethod, setPaymentMethod] = useState<'COD' | 'MOMO' | 'CARD'>('COD');
+  const [isPlacingOrder, setIsPlacingOrder] = useState(false);
   
   // Alert dialog states
   const [alertVisible, setAlertVisible] = useState(false);
@@ -38,58 +41,98 @@ export default function CheckoutScreen() {
     return getTotalPrice();
   };
 
-  const handlePlaceOrder = () => {
-    if (!selectedAddress) {
+  const handlePlaceOrder = async () => {
+    if (!restaurantId || cartItems.length === 0) {
       setAlertConfig({
-        title: 'Thiếu địa chỉ',
-        message: 'Vui lòng chọn hoặc thêm địa chỉ giao hàng trước khi đặt hàng!',
+        title: 'Giỏ hàng trống',
+        message: 'Vui lòng chọn món ăn trước khi đặt hàng!',
         confirmText: 'Đồng ý',
-        onConfirm: () => setAlertVisible(false),
+        onConfirm: () => {
+          setAlertVisible(false);
+          router.replace('/');
+        },
       });
       setAlertVisible(true);
       return;
     }
 
-    const orderId = `ord-${Date.now().toString().slice(-4)}`;
-    const totalAmount = Math.max(0, getSubtotal() + 15000 - 20000);
+    // Default mock coordinate if no address selected for now
+    const addressData = selectedAddress || {
+      addressLine: "100 Nguyễn Thị Thập, Quận 7",
+      lat: 10.738012,
+      lng: 106.702315
+    };
 
-    if (paymentMethod === 'COD') {
-      setAlertConfig({
-        title: 'Đặt hàng thành công',
-        message: 'Đơn hàng của bạn đã được ghi nhận. Bạn sẽ thanh toán bằng tiền mặt khi nhận hàng.',
-        confirmText: 'Theo dõi đơn',
-        onConfirm: () => {
-          setAlertVisible(false);
-          clearCart();
-          router.replace({
-            pathname: '/(delivery)/tracking',
-            params: { id: orderId }
-          } as any);
+    setIsPlacingOrder(true);
+
+    try {
+      const orderId = await orderService.createOrder({
+        restaurant_id: restaurantId,
+        items: cartItems.map(i => ({
+          item_id: i.itemId,
+          quantity: i.quantity
+        })),
+        delivery_address: {
+          address_line: addressData.addressLine,
+          lat: addressData.lat || 10.738012,
+          lng: addressData.lng || 106.702315
         },
+      }, token ?? '');
+
+      if (!orderId) {
+        throw new Error('Không thể tạo đơn hàng. Server trả về null.');
+      }
+
+      const totalAmount = Math.max(0, getSubtotal() + 15000 - 20000);
+
+      if (paymentMethod === 'COD') {
+        setAlertConfig({
+          title: 'Đặt hàng thành công',
+          message: 'Đơn hàng của bạn đã được ghi nhận. Bạn sẽ thanh toán bằng tiền mặt khi nhận hàng.',
+          confirmText: 'Theo dõi đơn',
+          onConfirm: () => {
+            setAlertVisible(false);
+            clearCart();
+            router.replace({
+              pathname: '/(delivery)/tracking',
+              params: { id: orderId }
+            } as any);
+          },
+        });
+        setAlertVisible(true);
+      } else {
+        // Electronic payment flow
+        setAlertConfig({
+          title: 'Xác nhận thanh toán',
+          message: 'Bạn sẽ được chuyển sang giao diện thanh toán an toàn để hoàn tất đơn hàng.',
+          confirmText: 'Thanh toán',
+          cancelText: 'Quay lại',
+          onConfirm: () => {
+            setAlertVisible(false);
+            clearCart();
+            router.replace({
+              pathname: '/(cart)/payment',
+              params: { 
+                id: orderId,
+                amount: totalAmount.toString(),
+                method: paymentMethod
+              }
+            } as any);
+          },
+          onCancel: () => setAlertVisible(false),
+        });
+        setAlertVisible(true);
+      }
+    } catch (err: any) {
+      setAlertConfig({
+        title: 'Lỗi',
+        message: err.message || 'Có lỗi xảy ra khi đặt hàng. Vui lòng thử lại.',
+        confirmText: 'Đóng',
+        onConfirm: () => setAlertVisible(false),
       });
       setAlertVisible(true);
-    } else {
-      // Electronic payment flow
-      setAlertConfig({
-        title: 'Xác nhận thanh toán',
-        message: 'Bạn sẽ được chuyển sang giao diện thanh toán an toàn để hoàn tất đơn hàng.',
-        confirmText: 'Thanh toán',
-        cancelText: 'Quay lại',
-        onConfirm: () => {
-          setAlertVisible(false);
-          clearCart();
-          router.replace({
-            pathname: '/(cart)/payment',
-            params: { 
-              id: orderId,
-              amount: totalAmount.toString(),
-              method: paymentMethod
-            }
-          } as any);
-        },
-        onCancel: () => setAlertVisible(false),
-      });
-      setAlertVisible(true);
+    } finally {
+      setIsPlacingOrder(false);
     }
   };
 
@@ -125,7 +168,7 @@ export default function CheckoutScreen() {
             </View>
           ) : (
             <Pressable style={styles.addressContainer} onPress={() => router.push('/modal')}>
-              <Text style={{ color: colors.primary, fontWeight: '600' }}>Chọn địa chỉ nhận hàng...</Text>
+              <Text style={{ color: colors.primary, fontWeight: '600' }}>Chọn địa chỉ nhận hàng (Bấm để thêm)...</Text>
             </Pressable>
           )}
         </View>
@@ -212,8 +255,16 @@ export default function CheckoutScreen() {
             {Math.max(0, getSubtotal() + 15000 - 20000).toLocaleString()}đ
           </Text>
         </View>
-        <Pressable style={[styles.placeOrderBtn, { backgroundColor: colors.primary }]} onPress={handlePlaceOrder}>
-          <Text style={styles.placeOrderBtnText}>Đặt Đơn Ngay</Text>
+        <Pressable 
+          style={[styles.placeOrderBtn, { backgroundColor: isPlacingOrder ? colors.border : colors.primary }]} 
+          onPress={handlePlaceOrder}
+          disabled={isPlacingOrder}
+        >
+          {isPlacingOrder ? (
+            <ActivityIndicator color="#fff" />
+          ) : (
+            <Text style={styles.placeOrderBtnText}>Đặt Đơn Ngay</Text>
+          )}
         </Pressable>
       </View>
 

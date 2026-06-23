@@ -20,21 +20,21 @@ export default function RootLayout() {
   const rootNavigationState = useRootNavigationState();
 
   useEffect(() => {
-    // If navigation state is not initialized, wait.
+    // Wait for navigation state to be initialized
     if (!rootNavigationState?.key) return;
-    if (!segments || !segments[0]) return;
 
     const timer = setTimeout(() => {
       const inAuthGroup = segments[0] === '(auth)';
+      const inProtectedGroup = !inAuthGroup; // Everything outside (auth) requires login
 
-      if (!token && !inAuthGroup) {
-        // Redirect to login page if not authenticated
+      if (!token && inProtectedGroup) {
+        // Not logged in and trying to access a protected route → redirect to login
         router.replace('/(auth)/login');
       } else if (token && inAuthGroup) {
-        // Redirect to home if authenticated and trying to access login/register
+        // Already logged in but on auth screen → redirect to home
         router.replace('/(tabs)');
       }
-    }, 1);
+    }, 50); // Small delay to allow Zustand persist rehydration
 
     return () => clearTimeout(timer);
   }, [token, segments, rootNavigationState?.key]);

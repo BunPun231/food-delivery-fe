@@ -17,6 +17,7 @@ export default function HomeScreen() {
 
   // Zustand State
   const selectedAddress = useAuthStore((state) => state.selectedAddress);
+  const token = useAuthStore((state) => state.token);
   const cartItemCount = useCartStore((state) => state.getItemCount());
 
   // Service States
@@ -27,25 +28,44 @@ export default function HomeScreen() {
 
   // Fetch data asynchronously from service
   useEffect(() => {
+    console.log('[HomeScreen] useEffect mounted');
+    
+    // Force stop loading after 3 seconds no matter what
+    const fallbackTimer = setTimeout(() => {
+      console.log('[HomeScreen] FALLBACK TIMER triggered! Forcing setLoading(false)');
+      setLoading(false);
+    }, 3000);
+
     const fetchData = async () => {
       try {
+        console.log('[HomeScreen] fetchData started');
         setLoading(true);
         const [bannerData, categoryData, restaurantData] = await Promise.all([
           restaurantService.getBannerCarousel(),
           restaurantService.getCategories(),
-          restaurantService.getRecommendedRestaurants(),
+          restaurantService.getRecommendedRestaurants(0, 10, token ?? undefined),
         ]);
+        console.log('[HomeScreen] fetchData Promise.all resolved', {
+          bannersCount: bannerData?.length,
+          categoriesCount: categoryData?.length,
+          restaurantsCount: restaurantData?.length
+        });
         setBanners(bannerData);
         setCategories(categoryData);
         setRestaurants(restaurantData);
       } catch (error) {
-        console.error('Lỗi khi tải dữ liệu trang chủ:', error);
+        console.error('[HomeScreen] Lỗi khi tải dữ liệu trang chủ:', error);
       } finally {
+        console.log('[HomeScreen] fetchData finally reached, setting loading=false');
         setLoading(false);
+        clearTimeout(fallbackTimer);
       }
     };
     fetchData();
+
+    return () => clearTimeout(fallbackTimer);
   }, []);
+
 
   if (loading) {
     return (
@@ -74,7 +94,7 @@ export default function HomeScreen() {
 
           <Pressable 
             style={[styles.cartButton, { backgroundColor: '#F1F5F9' }]}
-            onPress={() => router.push('/(cart)' as any)}
+            onPress={() => router.push('/(cart)/cart' as any)}
           >
             <IconSymbol name="cart.fill" size={20} color={colors.primary} />
             {cartItemCount > 0 && (
